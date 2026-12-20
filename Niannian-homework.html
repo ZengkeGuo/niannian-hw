@@ -29,6 +29,13 @@
   .roleBtn.active{background:#4C6FFF;border-color:#4C6FFF;color:#fff;font-weight:600}
   .roleTip{font-size:12px;color:var(--sub);margin-left:auto}
 
+  #syncPanel{display:none;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+  #syncPanel.on{display:block}
+  #syncPanel textarea{width:100%;height:76px;border:1px solid var(--line);border-radius:9px;padding:8px;font-size:12px;color:var(--ink);background:#FAFAF5;word-break:break-all;resize:vertical}
+  .syncTitle{font-size:12.5px;color:var(--sub);margin:8px 0 5px}
+  .syncBtn{width:100%;border:0;border-radius:10px;padding:9px;font-size:13.5px;background:#F2F0E8;color:#5A6472;cursor:pointer;margin-top:6px}
+  .syncBtn.ok{background:#4C6FFF;color:#fff;font-weight:600}
+
   .toolbar{display:flex;gap:8px;margin:14px 0 4px;flex-wrap:wrap}
   .toolbar button{flex:1 1 130px;border:1px dashed #C9C4B0;background:#fff;border-radius:12px;padding:10px;font-size:14px;color:#5A6472;cursor:pointer}
   .toolbar button.primary{border:0;background:#4C6FFF;color:#fff;font-weight:600}
@@ -125,6 +132,16 @@
 
   <div class="toolbar">
     <button class="primary" onclick="toggleForm()">＋ 新增作业</button>
+    <button onclick="toggleSync()">🔄 同步</button>
+  </div>
+
+  <div id="syncPanel" style="display:none">
+    <div class="syncTitle">① 把这串同步码发给对方（微信复制粘贴即可）</div>
+    <textarea id="syncOut" readonly></textarea>
+    <button class="syncBtn" onclick="copySync()">复制同步码</button>
+    <div class="syncTitle">② 粘贴对方发来的同步码，然后点应用</div>
+    <textarea id="syncIn" placeholder="把对方发来的同步码粘贴到这里"></textarea>
+    <button class="syncBtn ok" onclick="importSync()">应用同步码（覆盖本机记录）</button>
   </div>
 
   <div id="addForm" style="display:none">
@@ -507,6 +524,64 @@ function renderRole() {
 }
 
 function undoDone(id) { delete done[id]; save(); render(); }
+
+function packCode() {
+  var d = {};
+  for (var id in done) {
+    if (!Object.prototype.hasOwnProperty.call(done, id)) continue;
+    var r = done[id];
+    if (!r || typeof r !== 'object') continue;
+    d[id] = [r.at || '', r.confirmed === false ? 0 : 1, r.confirmAt || ''];
+  }
+  var json = JSON.stringify({ v: 1, d: d, c: custom });
+  try { return 'HW1:' + btoa(unescape(encodeURIComponent(json))); } catch(e) { return ''; }
+}
+function unpackCode(code) {
+  code = String(code || '').replace(/\s+/g, '');
+  if (code.indexOf('HW1:') !== 0) return null;
+  try {
+    var json = decodeURIComponent(escape(atob(code.slice(4))));
+    return JSON.parse(json);
+  } catch(e) { return null; }
+}
+function toggleSync() {
+  var p = document.getElementById('syncPanel');
+  if (p.className === 'on') { p.className = ''; return; }
+  p.className = 'on';
+  document.getElementById('syncOut').value = packCode();
+  document.getElementById('syncIn').value = '';
+}
+function copySync() {
+  var el = document.getElementById('syncOut');
+  el.value = packCode();
+  el.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch(e) { ok = false; }
+  if (!ok && navigator.clipboard) {
+    navigator.clipboard.writeText(el.value).then(function(){ alert('已复制，发给对方吧'); }, function(){ alert('请长按选中同步码手动复制'); });
+    return;
+  }
+  alert(ok ? '已复制，发给对方吧' : '请长按选中同步码手动复制');
+}
+function importSync() {
+  var code = document.getElementById('syncIn').value;
+  var obj = unpackCode(code);
+  if (!obj || !obj.d) { alert('同步码格式不对，请确认整串都粘贴完整'); return; }
+  if (!confirm('应用后会覆盖本机当前的勾选记录，确定吗？')) return;
+  custom = obj.c || [];
+  var newDone = {};
+  for (var id in obj.d) {
+    if (!Object.prototype.hasOwnProperty.call(obj.d, id)) continue;
+    var a = obj.d[id];
+    var fi = findItem(id);
+    newDone[id] = { at: a[0] || '', subj: fi.subj, t: fi.t, plan: fi.plan || '', confirmed: a[1] !== 0, confirmAt: a[2] || '' };
+  }
+  done = newDone;
+  save();
+  render();
+  document.getElementById('syncPanel').className = '';
+  alert('同步完成');
+}
 
 function openArchive() {
   var box = document.getElementById('archiveBox');
