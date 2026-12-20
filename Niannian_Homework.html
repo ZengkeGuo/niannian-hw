@@ -66,8 +66,8 @@
   details.archive{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 14px}
   details.archive summary{cursor:pointer;padding:13px 0;font-size:14px;font-weight:700;color:#5A6472;list-style:none}
   details.archive summary::-webkit-details-marker{display:none}
-  details.archive summary::after{content:'展开 ▾';float:right;font-weight:400;font-size:12px;color:#9AA3AF}
-  details.archive[open] summary::after{content:'收起 ▴'}
+  details.archive summary::after{content:'收起 ▴';float:right;font-weight:400;font-size:12px;color:#9AA3AF}
+  details.archive:not([open]) summary::after{content:'展开 ▾'}
   .arch{padding:8px 0 12px;border-top:1px solid #F5F2E8}
   .archItem{padding:9px 0;border-bottom:1px dashed #F0EDE2}
   .archItem:last-child{border-bottom:0}
@@ -251,7 +251,7 @@
     </div>
   </div>
 
-  <details class="archive" id="archiveBox">
+  <details class="archive" id="archiveBox" open>
     <summary id="archSummary">已完成归档（0）</summary>
     <div class="arch" id="archList"></div>
   </details>
@@ -421,11 +421,24 @@ function importData(input) {
   r.readAsText(f);
 }
 
+function findItem(id) {
+  var subs = allSubjects();
+  for (var i = 0; i < subs.length; i++) {
+    for (var j = 0; j < subs[i].items.length; j++) {
+      if (subs[i].items[j].id === id) {
+        return { subj: subs[i].name, t: subs[i].items[j].t, plan: subs[i].items[j].plan || '' };
+      }
+    }
+  }
+  return { subj: '', t: '', plan: '' };
+}
+
 function toggleDone(id) {
   if (done[id]) {
     delete done[id];
   } else {
-    done[id] = { at: new Date().toISOString() };
+    var info = findItem(id);
+    done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan };
     beep(1);
   }
   save();
@@ -491,13 +504,16 @@ function render() {
   document.getElementById('pText').textContent = '已完成 ' + finished + ' / ' + total + ' 项' + ((finished === total && total) ? '　🎉 全部通关！' : '');
 
   var arch = [];
-  for (var a = 0; a < subs.length; a++) {
-    for (var b = 0; b < subs[a].items.length; b++) {
-      var x = subs[a].items[b];
-      if (done[x.id]) {
-        arch.push({ id: x.id, subj: subs[a].name, t: x.t, plan: x.plan || '', at: done[x.id].at });
-      }
+  for (var id in done) {
+    if (!Object.prototype.hasOwnProperty.call(done, id)) continue;
+    var rec = done[id];
+    if (!rec || typeof rec !== 'object') continue;
+    var subjName = rec.subj || '', txt = rec.t || '', planVal = rec.plan || '';
+    if (!txt) {
+      var fi = findItem(id);
+      subjName = fi.subj; txt = fi.t; planVal = fi.plan;
     }
+    arch.push({ id: id, subj: subjName, t: txt, plan: planVal, at: rec.at });
   }
   arch.sort(function (m, n) { return new Date(n.at) - new Date(m.at); });
   document.getElementById('archSummary').textContent = '已完成归档（' + arch.length + '）';
