@@ -544,14 +544,18 @@ function render() {
   for (var id in done) {
     if (!Object.prototype.hasOwnProperty.call(done, id)) continue;
     var rec2 = done[id];
-    if (!rec2 || typeof rec2 !== 'object') continue;
-    if (rec2.confirmed === false) continue;
-    var subjName = rec2.subj || '', txt = rec2.t || '', planVal = rec2.plan || '';
+    if (rec2 === false || rec2 === null || rec2 === undefined) continue;
+    var subjName = '', txt = '', planVal = '', atVal = '', confAt = '';
+    if (typeof rec2 === 'object') {
+      if (rec2.confirmed === false) continue;
+      subjName = rec2.subj || ''; txt = rec2.t || ''; planVal = rec2.plan || '';
+      atVal = rec2.at || ''; confAt = rec2.confirmAt || '';
+    }
     if (!txt) {
       var fi = findItem(id);
-      subjName = fi.subj; txt = fi.t; planVal = fi.plan;
+      subjName = fi.subj || subjName; txt = fi.t || txt; planVal = fi.plan || planVal;
     }
-    arch.push({ id: id, subj: subjName, t: txt, plan: planVal, at: rec2.at, confirmAt: rec2.confirmAt || '' });
+    arch.push({ id: id, subj: subjName, t: txt, plan: planVal, at: atVal, confirmAt: confAt });
   }
   arch.sort(function (m, n) { return new Date(n.at) - new Date(m.at); });
   document.getElementById('archSummary').textContent = '已完成归档（' + arch.length + '）';
@@ -574,7 +578,7 @@ function render() {
       ah += '<div class="archItem">';
       ah += '<div class="n">' + esc(it2.subj) + ' · ' + esc(it2.t) + ' <button onclick="undoDone(\'' + it2.id + '\')">撤销</button></div>';
       ah += '<div class="m"><b>计划：</b>' + (it2.plan ? fmt(it2.plan) : '未设定') +
-        '　<b>完成：</b>' + fmt(it2.at) +
+        '　<b>完成：</b>' + (it2.at ? fmt(it2.at) : '—') +
         '　<b>家长确认：</b>' + (it2.confirmAt ? fmt(it2.confirmAt) : '—') +
         '　' + status + '</div>';
       ah += '</div>';
