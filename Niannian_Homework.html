@@ -59,6 +59,9 @@
   .cat{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px}
   .txt .plan{display:block;font-size:12px;color:var(--sub);margin-top:3px}
   .due{display:inline-block;font-size:11px;font-weight:700;color:#E03131;background:#FFE9E9;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+  .waitTag{display:inline-block;font-size:11px;font-weight:700;color:#C92A2A;background:#FFE9E9;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+  .confirmBtn{flex:0 0 auto;border:1px solid #FFC9C9;background:#FFF5F5;color:#C92A2A;border-radius:9px;font-size:12px;font-weight:600;padding:5px 8px;cursor:pointer}
+  .item.waiting{background:#FFFDF6;border-radius:8px}
   .timerBtn{flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:9px;font-size:12px;padding:5px 8px;cursor:pointer}
   .empty{font-size:13px;color:#18A058;padding:10px 4px;font-weight:600}
 
@@ -438,12 +441,20 @@ function toggleDone(id) {
     delete done[id];
   } else {
     var info = findItem(id);
-    done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan };
+    done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan, confirmed: false };
     beep(1);
   }
   save();
   render();
 }
+function confirmDone(id) {
+  if (!done[id]) return;
+  done[id].confirmed = true;
+  done[id].confirmAt = new Date().toISOString();
+  save();
+  render();
+}
+
 function undoDone(id) { delete done[id]; save(); render(); }
 
 function openArchive() {
@@ -456,33 +467,56 @@ function openArchive() {
 function render() {
   var list = document.getElementById('list');
   var subs = allSubjects();
-  var total = 0, finished = 0;
+  var total = 0, finished = 0, waitingCount = 0;
   var h = '';
 
   for (var i = 0; i < subs.length; i++) {
     var s = subs[i];
     var pending = [];
+    var waiting = [];
     var doneCount = 0;
     for (var j = 0; j < s.items.length; j++) {
-      if (done[s.items[j].id]) { doneCount++; } else { pending.push(s.items[j]); }
+      var rec = done[s.items[j].id];
+      if (!rec) { pending.push(s.items[j]); }
+      else if (rec.confirmed === false) { waiting.push(s.items[j]); }
+      else { doneCount++; }
     }
     total += s.items.length;
     finished += doneCount;
+    waitingCount += waiting.length;
     if (!s.items.length) continue;
 
-    var allDone = pending.length === 0;
+    var allDone = pending.length === 0 && waiting.length === 0;
     h += '<div class="subj">';
     h += '<div class="subjHead"><span class="dot" style="background:' + s.color + '"></span>';
     h += '<span style="color:' + s.color + '">' + esc(s.name) + '</span>';
     h += '<span class="starBox' + (allDone ? ' on' : '') + '">' + (allDone ? '★ 已通关' : '☆ 待通关') + '</span></div>';
     h += '<div class="card">';
-    if (pending.length) {
-      for (var k = 0; k < pending.length; k++) {
+
+    if (waiting.length || pending.length) {
+      var k;
+      for (k = 0; k < waiting.length; k++) {
+        var wi = waiting[k];
+        var wcat = normCat(wi.cat);
+        var wcs = CAT_STYLE[wcat];
+        h += '<div class="item waiting">';
+        h += '<div class="chk on" onclick="toggleDone(\'' + wi.id + '\')">✓</div>';
+        h += '<div class="txt done"><span class="cat" style="background:' + wcs[0] + ';color:' + wcs[1] + '">' + esc(wcat) + '</span>' + esc(wi.t);
+        h += '<span class="waitTag">待家长确认</span>';
+        var wpt = [];
+        if (wi.plan) wpt.push('计划：' + fmt(wi.plan));
+        if (wi.est) wpt.push('预计 ' + wi.est + ' 分钟');
+        if (wpt.length) h += '<span class="plan">' + wpt.join('　·　') + '</span>';
+        h += '</div>';
+        h += '<button class="confirmBtn" onclick="confirmDone(\'' + wi.id + '\')">☐ 家长确认</button>';
+        h += '</div>';
+      }
+      for (k = 0; k < pending.length; k++) {
         var it = pending[k];
-        h += '<div class="item">';
-        h += '<div class="chk" onclick="toggleDone(\'' + it.id + '\')"></div>';
         var catName = normCat(it.cat);
         var cs = CAT_STYLE[catName];
+        h += '<div class="item">';
+        h += '<div class="chk" onclick="toggleDone(\'' + it.id + '\')"></div>';
         h += '<div class="txt"><span class="cat" style="background:' + cs[0] + ';color:' + cs[1] + '">' + esc(catName) + '</span>' + esc(it.t);
         if (it.due) h += '<span class="due">' + esc(it.due) + '</span>';
         var ptext = [];
@@ -501,27 +535,31 @@ function render() {
   list.innerHTML = h;
 
   document.getElementById('pBar').style.width = (total ? (finished / total * 100) : 0) + '%';
-  document.getElementById('pText').textContent = '已完成 ' + finished + ' / ' + total + ' 项' + ((finished === total && total) ? '　🎉 全部通关！' : '');
+  document.getElementById('pText').textContent = '已完成 ' + finished + ' / ' + total + ' 项' +
+    (waitingCount ? '（待家长确认 ' + waitingCount + '）' : '') +
+    ((finished === total && total) ? '　🎉 全部通关！' : '');
 
   var arch = [];
   for (var id in done) {
     if (!Object.prototype.hasOwnProperty.call(done, id)) continue;
-    var rec = done[id];
-    if (!rec || typeof rec !== 'object') continue;
-    var subjName = rec.subj || '', txt = rec.t || '', planVal = rec.plan || '';
+    var rec2 = done[id];
+    if (!rec2 || typeof rec2 !== 'object') continue;
+    if (rec2.confirmed === false) continue;
+    var subjName = rec2.subj || '', txt = rec2.t || '', planVal = rec2.plan || '';
     if (!txt) {
       var fi = findItem(id);
       subjName = fi.subj; txt = fi.t; planVal = fi.plan;
     }
-    arch.push({ id: id, subj: subjName, t: txt, plan: planVal, at: rec.at });
+    arch.push({ id: id, subj: subjName, t: txt, plan: planVal, at: rec2.at, confirmAt: rec2.confirmAt || '' });
   }
   arch.sort(function (m, n) { return new Date(n.at) - new Date(m.at); });
   document.getElementById('archSummary').textContent = '已完成归档（' + arch.length + '）';
   var aj = document.getElementById('archJump');
   if (aj) { aj.textContent = '已完成归档（' + arch.length + '）'; }
+
   var ah = '';
   if (!arch.length) {
-    ah = '<div class="archItem"><div class="m">还没有完成的作业，加油冲！</div></div>';
+    ah = '<div class="archItem"><div class="m">还没有家长确认的作业，加油冲！</div></div>';
   } else {
     for (var c = 0; c < arch.length; c++) {
       var it2 = arch[c];
@@ -534,7 +572,10 @@ function render() {
       }
       ah += '<div class="archItem">';
       ah += '<div class="n">' + esc(it2.subj) + ' · ' + esc(it2.t) + ' <button onclick="undoDone(\'' + it2.id + '\')">撤销</button></div>';
-      ah += '<div class="m"><b>计划：</b>' + (it2.plan ? fmt(it2.plan) : '未设定') + '　<b>实际完成：</b>' + fmt(it2.at) + '　' + status + '</div>';
+      ah += '<div class="m"><b>计划：</b>' + (it2.plan ? fmt(it2.plan) : '未设定') +
+        '　<b>完成：</b>' + fmt(it2.at) +
+        '　<b>家长确认：</b>' + (it2.confirmAt ? fmt(it2.confirmAt) : '—') +
+        '　' + status + '</div>';
       ah += '</div>';
     }
   }
@@ -544,7 +585,10 @@ function render() {
   for (var d = 0; d < subs.length; d++) {
     if (!subs[d].items.length) continue;
     var on = true;
-    for (var e = 0; e < subs[d].items.length; e++) { if (!done[subs[d].items[e].id]) { on = false; } }
+    for (var e = 0; e < subs[d].items.length; e++) {
+      var rr = done[subs[d].items[e].id];
+      if (!rr || rr.confirmed === false) { on = false; }
+    }
     sh += '<span class="' + (on ? 'on' : '') + '">★</span>';
   }
   document.getElementById('stars').innerHTML = sh;
