@@ -135,7 +135,7 @@
     <button onclick="toggleSync()">🔄 同步</button>
   </div>
 
-  <div id="syncPanel" style="display:none">
+  <div id="syncPanel">
     <div class="syncTitle">① 把这串同步码发给对方（微信复制粘贴即可）</div>
     <textarea id="syncOut" readonly></textarea>
     <button class="syncBtn" onclick="copySync()">复制同步码</button>
@@ -550,6 +550,7 @@ function toggleSync() {
   p.className = 'on';
   document.getElementById('syncOut').value = packCode();
   document.getElementById('syncIn').value = '';
+  if (p.scrollIntoView) { p.scrollIntoView({behavior:'smooth', block:'center'}); }
 }
 function copySync() {
   var el = document.getElementById('syncOut');
