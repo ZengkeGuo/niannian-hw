@@ -127,7 +127,7 @@
     <span class="roleLabel">当前身份</span>
     <button id="roleKid" class="roleBtn active" onclick="setRole('kid')">我是念念</button>
     <button id="roleParent" class="roleBtn" onclick="setRole('parent')">我是家长</button>
-    <span class="roleTip" id="roleTip">念念：勾选即完成</span>
+    <span class="roleTip" id="roleTip">念念：勾选后需家长确认</span>
   </div>
 
   <div class="toolbar">
@@ -486,9 +486,12 @@ function toggleDone(id) {
     delete done[id];
   } else {
     var info = findItem(id);
-    if (role === 'parent' && !askPwd()) return;
-    done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan, confirmed: true };
-    if (role === 'parent') { done[id].confirmAt = new Date().toISOString(); }
+    if (role === 'parent') {
+      if (!askPwd()) return;
+      done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan, confirmed: true, confirmAt: new Date().toISOString() };
+    } else {
+      done[id] = { at: new Date().toISOString(), subj: info.subj, t: info.t, plan: info.plan, confirmed: false };
+    }
     beep(1);
   }
   save();
@@ -520,7 +523,7 @@ function renderRole() {
   if (k) k.className = 'roleBtn' + (role === 'kid' ? ' active' : '');
   if (p) p.className = 'roleBtn' + (role === 'parent' ? ' active' : '');
   var tip = document.getElementById('roleTip');
-  if (tip) tip.textContent = role === 'kid' ? '念念：勾选即完成' : '家长：确认需输入密码';
+  if (tip) tip.textContent = role === 'kid' ? '念念：勾选后需家长确认' : '家长：确认需输入密码';
 }
 
 function undoDone(id) { delete done[id]; save(); render(); }
@@ -671,6 +674,7 @@ function render() {
     if (!Object.prototype.hasOwnProperty.call(done, id)) continue;
     var rec2 = done[id];
     if (!rec2 || typeof rec2 !== 'object') continue;
+    if (rec2.confirmed === false) continue;
     var subjName = rec2.subj || '', txt = rec2.t || '', planVal = rec2.plan || '';
     if (!txt) {
       var fi = findItem(id);
@@ -683,7 +687,7 @@ function render() {
 
   var ah = '';
   if (!arch.length) {
-    ah = '<div class="archItem"><div class="m">还没有已完成的作业，加油冲！</div></div>';
+    ah = '<div class="archItem"><div class="m">还没有家长确认的作业，加油冲！</div></div>';
   } else {
     for (var c = 0; c < arch.length; c++) {
       var it2 = arch[c];
