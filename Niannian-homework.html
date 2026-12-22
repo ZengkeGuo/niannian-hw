@@ -540,12 +540,22 @@ function packCode() {
   try { return 'HW1:' + btoa(unescape(encodeURIComponent(json))); } catch(e) { return ''; }
 }
 function unpackCode(code) {
-  code = String(code || '').replace(/\s+/g, '');
-  if (code.indexOf('HW1:') !== 0) return null;
-  try {
-    var json = decodeURIComponent(escape(atob(code.slice(4))));
-    return JSON.parse(json);
-  } catch(e) { return null; }
+  var raw = String(code || '');
+  raw = raw.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+  var idx = raw.indexOf('HW1:');
+  if (idx < 0) return null;
+  var body = raw.slice(idx + 4);
+  var cands = [body.replace(/\s+/g, ''), body.replace(/\s+/g, '+')];
+  for (var i = 0; i < cands.length; i++) {
+    var b = cands[i].replace(/[^A-Za-z0-9+/=]/g, '');
+    while (b.length % 4) b += '=';
+    try {
+      var json = decodeURIComponent(escape(atob(b)));
+      var obj = JSON.parse(json);
+      if (obj && obj.d) return obj;
+    } catch(e) {}
+  }
+  return null;
 }
 function toggleSync() {
   var p = document.getElementById('syncPanel');
@@ -584,7 +594,9 @@ function importSync() {
   save();
   render();
   document.getElementById('syncPanel').className = '';
-  alert('同步完成');
+  var cnt = 0;
+  for (var k in done) { if (Object.prototype.hasOwnProperty.call(done, k)) cnt++; }
+  alert('同步完成，共 ' + cnt + ' 条记录');
 }
 
 function openArchive() {
