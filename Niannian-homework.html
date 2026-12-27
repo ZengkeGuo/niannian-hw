@@ -24,6 +24,9 @@
   .pText{font-size:12.5px;margin-top:8px;color:#EDEBFF}
 
   .rolebar{display:flex;align-items:center;gap:8px;margin:14px 0 0;flex-wrap:wrap}
+  .viewbar{display:flex;align-items:center;gap:8px;margin:10px 0 0;flex-wrap:wrap}
+  #list.time{grid-template-columns:1fr}
+  .subjTag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px}
   .roleLabel{font-size:13px;color:var(--sub)}
   .roleBtn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:13.5px;color:#5A6472;cursor:pointer}
   .roleBtn.active{background:#4C6FFF;border-color:#4C6FFF;color:#fff;font-weight:600}
@@ -128,6 +131,12 @@
     <button id="roleKid" class="roleBtn active" onclick="setRole('kid')">我是念念</button>
     <button id="roleParent" class="roleBtn" onclick="setRole('parent')">我是家长</button>
     <span class="roleTip" id="roleTip">念念：勾选后需家长确认</span>
+  </div>
+
+  <div class="viewbar">
+    <span class="roleLabel">视图</span>
+    <button id="viewSubj" class="roleBtn active" onclick="setView('subj')">按学科</button>
+    <button id="viewTime" class="roleBtn" onclick="setView('time')">按时间</button>
   </div>
 
   <div class="toolbar">
@@ -321,6 +330,9 @@ var WEEK = '2026-W16';
 var KEY_DONE = 'hw_done_' + WEEK;
 var KEY_CUSTOM = 'hw_custom_' + WEEK;
 var KEY_ROLE = 'hw_role_' + WEEK;
+var KEY_VIEW = 'hw_view_' + WEEK;
+var viewMode = 'subj';
+try { viewMode = localStorage.getItem(KEY_VIEW) || 'subj'; } catch(e) { viewMode = 'subj'; }
 var PARENT_PWD = '1234';
 var role = 'kid';
 try { role = localStorage.getItem(KEY_ROLE) || 'kid'; } catch(e) { role = 'kid'; }
@@ -518,12 +530,80 @@ function setRole(r) {
   renderRole();
   render();
 }
+function setView(v) {
+  viewMode = v;
+  try { localStorage.setItem(KEY_VIEW, v); } catch(e) {}
+  render();
+}
+function dayLabel(dt) {
+  var d = new Date(dt);
+  var wd = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+  return pad2(d.getMonth()+1) + '-' + pad2(d.getDate()) + ' ' + wd;
+}
+function hhmm(dt) {
+  var d = new Date(dt);
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function buildTimeView(subs) {
+  var items = [];
+  for (var i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    for (var j = 0; j < s.items.length; j++) {
+      var it = s.items[j];
+      var rec = done[it.id];
+      if (rec && rec.confirmed !== false) continue;
+      items.push({ it: it, subj: s.name, color: s.color, waiting: !!(rec && rec.confirmed === false) });
+    }
+  }
+  items.sort(function (a, b) {
+    var pa = a.it.plan || '', pb = b.it.plan || '';
+    if (pa && pb) return pa < pb ? -1 : (pa > pb ? 1 : 0);
+    if (pa && !pb) return -1;
+    if (!pa && pb) return 1;
+    return 0;
+  });
+  if (!items.length) return '<div class="empty">全部完成啦，去下面看看已完成任务 ✓</div>';
+  var h = '', lastDay = null;
+  for (var k = 0; k < items.length; k++) {
+    var x = items[k];
+    var day = x.it.plan ? dayLabel(x.it.plan) : '未设时间';
+    if (day !== lastDay) {
+      if (lastDay !== null) h += '</div></div>';
+      h += '<div class="subj"><div class="subjHead"><span class="dot" style="background:#4C6FFF"></span><span style="color:#4C6FFF">' + esc(day) + '</span></div><div class="card">';
+      lastDay = day;
+    }
+    var catName = normCat(x.it.cat);
+    var cs = CAT_STYLE[catName];
+    var planTxt = [];
+    if (x.it.plan) planTxt.push(hhmm(x.it.plan));
+    if (x.it.est) planTxt.push('预计 ' + x.it.est + ' 分钟');
+    h += '<div class="item' + (x.waiting ? ' waiting' : '') + '">';
+    h += '<div class="chk' + (x.waiting ? ' on' : '') + '" onclick="toggleDone(\'' + x.it.id + '\')">' + (x.waiting ? '✓' : '') + '</div>';
+    h += '<div class="txt"><span class="subjTag" style="background:#F1F3F8;color:' + x.color + '">' + esc(x.subj) + '</span>';
+    h += '<span class="cat" style="background:' + cs[0] + ';color:' + cs[1] + '">' + esc(catName) + '</span>' + esc(x.it.t);
+    if (x.it.due) h += '<span class="due">' + esc(x.it.due) + '</span>';
+    if (x.waiting) h += '<span class="waitTag">待家长确认</span>';
+    if (planTxt.length) h += '<span class="plan">' + planTxt.join('　·　') + '</span>';
+    h += '</div>';
+    if (x.waiting) {
+      h += '<button class="confirmBtn" onclick="confirmDone(\'' + x.it.id + '\')">☐ 家长确认</button>';
+    } else {
+      h += '<button class="timerBtn" onclick="startFocus(\'' + x.it.id + '\')">⏱ 25′</button>';
+    }
+    h += '</div>';
+  }
+  if (lastDay !== null) h += '</div></div>';
+  return h;
+}
 function renderRole() {
   var k = document.getElementById('roleKid'), p = document.getElementById('roleParent');
   if (k) k.className = 'roleBtn' + (role === 'kid' ? ' active' : '');
   if (p) p.className = 'roleBtn' + (role === 'parent' ? ' active' : '');
   var tip = document.getElementById('roleTip');
   if (tip) tip.textContent = role === 'kid' ? '念念：勾选后需家长确认' : '家长：确认需输入密码';
+  var vs = document.getElementById('viewSubj'), vt = document.getElementById('viewTime');
+  if (vs) vs.className = 'roleBtn' + (viewMode === 'subj' ? ' active' : '');
+  if (vt) vt.className = 'roleBtn' + (viewMode === 'time' ? ' active' : '');
 }
 
 function undoDone(id) { delete done[id]; save(); render(); }
@@ -627,6 +707,7 @@ function render() {
     finished += doneCount;
     waitingCount += waiting.length;
     if (!s.items.length) continue;
+    if (viewMode === 'time') continue;
 
     var allDone = pending.length === 0 && waiting.length === 0;
     h += '<div class="subj">';
@@ -674,6 +755,8 @@ function render() {
     }
     h += '</div></div>';
   }
+  if (viewMode === 'time') { h = buildTimeView(subs); }
+  list.className = viewMode === 'time' ? 'time' : '';
   list.innerHTML = h;
 
   document.getElementById('pBar').style.width = (total ? (finished / total * 100) : 0) + '%';
