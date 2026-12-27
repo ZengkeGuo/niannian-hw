@@ -354,6 +354,8 @@
         <input id="eEst" type="number" min="5" max="300">
       </div>
     </div>
+    <label>科目</label>
+    <select id="eSubj"></select>
     <label>大类</label>
     <select id="eCat">
       <option>学校作业</option>
@@ -456,14 +458,26 @@ function applyEdit(it) {
   if (e.plan != null) o.plan = e.plan;
   if (e.est != null) o.est = e.est;
   if (e.cat != null) o.cat = e.cat;
+  if (e.subj != null) o.subj = e.subj;
   return o;
 }
 function allSubjects() {
+  var flat = [];
+  for (var i = 0; i < SUBJECTS.length; i++) {
+    var s = SUBJECTS[i];
+    for (var j = 0; j < s.items.length; j++) {
+      var raw = s.items[j];
+      var tgt = (edits[raw.id] && edits[raw.id].subj) ? edits[raw.id].subj : s.name;
+      flat.push({ it: applyEdit(raw), subj: tgt });
+    }
+  }
   var out = [];
   for (var i = 0; i < SUBJECTS.length; i++) {
     var s = SUBJECTS[i];
     var items = [];
-    for (var j = 0; j < s.items.length; j++) { items.push(applyEdit(s.items[j])); }
+    for (var k = 0; k < flat.length; k++) {
+      if (flat[k].subj === s.name) items.push(flat[k].it);
+    }
     for (var k = 0; k < custom.length; k++) {
       if (custom[k].subj === s.name) {
         items.push({ id: custom[k].id, t: custom[k].t, plan: custom[k].plan, est: custom[k].est || 0, due: '', cat: custom[k].cat || '学校作业' });
@@ -683,6 +697,12 @@ function editItem(id) {
   document.getElementById('ePlan').value = it.plan || '';
   document.getElementById('eEst').value = it.est || 30;
   document.getElementById('eCat').value = normCat(it.cat);
+  var sel = document.getElementById('eSubj');
+  var hh = '';
+  for (var i = 0; i < SUBJECTS.length; i++) { hh += '<option>' + esc(SUBJECTS[i].name) + '</option>'; }
+  sel.innerHTML = hh;
+  var cur = findItem(id).subj || '其他';
+  sel.value = cur;
   document.getElementById('editMask').className = 'on';
 }
 function closeEdit() {
@@ -696,12 +716,13 @@ function saveEdit() {
   var plan = document.getElementById('ePlan').value || '';
   var est = Number(document.getElementById('eEst').value) || 0;
   var cat = document.getElementById('eCat').value;
+  var subj = document.getElementById('eSubj').value || '其他';
   var c = null;
   for (var i = 0; i < custom.length; i++) { if (custom[i].id === editingId) c = custom[i]; }
   if (c) {
-    c.t = t; c.plan = plan; c.est = est; c.cat = cat;
+    c.t = t; c.plan = plan; c.est = est; c.cat = cat; c.subj = subj;
   } else {
-    edits[editingId] = { t: t, plan: plan, est: est, cat: cat };
+    edits[editingId] = { t: t, plan: plan, est: est, cat: cat, subj: subj };
   }
   save();
   closeEdit();
