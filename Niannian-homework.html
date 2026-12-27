@@ -39,6 +39,20 @@
   .syncBtn{width:100%;border:0;border-radius:10px;padding:9px;font-size:13.5px;background:#F2F0E8;color:#5A6472;cursor:pointer;margin-top:6px}
   .syncBtn.ok{background:#4C6FFF;color:#fff;font-weight:600}
 
+  .editBtn{border:1px solid var(--line);background:#fff;color:#7A8698;border-radius:8px;font-size:11.5px;padding:3px 7px;margin-left:8px;cursor:pointer;vertical-align:1px}
+  #editMask{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(20,26,36,.45);z-index:60;align-items:center;justify-content:center;padding:18px}
+  #editMask.on{display:flex}
+  .editBox{width:100%;max-width:420px;background:#fff;border-radius:16px;padding:16px}
+  .editTitle{font-size:16px;font-weight:700;margin-bottom:6px}
+  .editBox label{display:block;font-size:12.5px;color:var(--sub);margin:10px 0 4px}
+  .editBox input,.editBox select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--ink);background:#fff}
+  .editBox .row{display:flex;gap:10px;flex-wrap:wrap}
+  .editBox .row>div{flex:1 1 140px;min-width:0}
+  .editBox .btns{display:flex;gap:8px;margin-top:14px}
+  .editBox .btns button{flex:1;border:0;border-radius:10px;padding:10px;font-size:14px;cursor:pointer}
+  .editBox .btns .ok{background:#4C6FFF;color:#fff;font-weight:600}
+  .editBox .btns .no{background:#F2F0E8;color:#5A6472}
+
   .toolbar{display:flex;gap:8px;margin:14px 0 4px;flex-wrap:wrap}
   .toolbar button{flex:1 1 130px;border:1px dashed #C9C4B0;background:#fff;border-radius:12px;padding:10px;font-size:14px;color:#5A6472;cursor:pointer}
   .toolbar button.primary{border:0;background:#4C6FFF;color:#fff;font-weight:600}
@@ -325,12 +339,40 @@
   <button class="stop" onclick="stopFocus()">结束</button>
 </div>
 
+<div id="editMask">
+  <div class="editBox">
+    <div class="editTitle">修改作业</div>
+    <label>作业内容</label>
+    <input id="eText" placeholder="作业内容">
+    <div class="row">
+      <div>
+        <label>计划时间</label>
+        <input id="ePlan" type="datetime-local">
+      </div>
+      <div>
+        <label>预计时长（分钟）</label>
+        <input id="eEst" type="number" min="5" max="300">
+      </div>
+    </div>
+    <label>大类</label>
+    <select id="eCat">
+      <option>学校作业</option>
+      <option>校外辅导班</option>
+    </select>
+    <div class="btns">
+      <button class="no" onclick="closeEdit()">取消</button>
+      <button class="ok" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var WEEK = '2026-W16';
 var KEY_DONE = 'hw_done_' + WEEK;
 var KEY_CUSTOM = 'hw_custom_' + WEEK;
 var KEY_ROLE = 'hw_role_' + WEEK;
 var KEY_VIEW = 'hw_view_' + WEEK;
+var KEY_EDIT = 'hw_edit_' + WEEK;
 var viewMode = 'subj';
 try { viewMode = localStorage.getItem(KEY_VIEW) || 'subj'; } catch(e) { viewMode = 'subj'; }
 var PARENT_PWD = '1234';
@@ -369,8 +411,10 @@ var SUBJECTS = [
 
 var done = {};
 var custom = [];
+var edits = {};
 try { done = JSON.parse(localStorage.getItem(KEY_DONE) || '{}') || {}; } catch(e) { done = {}; }
 try { custom = JSON.parse(localStorage.getItem(KEY_CUSTOM) || '[]') || []; } catch(e) { custom = []; }
+try { edits = JSON.parse(localStorage.getItem(KEY_EDIT) || '{}') || {}; } catch(e) { edits = {}; }
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, function(c) {
@@ -400,14 +444,26 @@ function save() {
   try {
     localStorage.setItem(KEY_DONE, JSON.stringify(done));
     localStorage.setItem(KEY_CUSTOM, JSON.stringify(custom));
+    localStorage.setItem(KEY_EDIT, JSON.stringify(edits));
   } catch(e) {}
+}
+function applyEdit(it) {
+  var e = edits[it.id];
+  if (!e) return it;
+  var o = {};
+  for (var k in it) { if (Object.prototype.hasOwnProperty.call(it, k)) o[k] = it[k]; }
+  if (e.t != null) o.t = e.t;
+  if (e.plan != null) o.plan = e.plan;
+  if (e.est != null) o.est = e.est;
+  if (e.cat != null) o.cat = e.cat;
+  return o;
 }
 function allSubjects() {
   var out = [];
   for (var i = 0; i < SUBJECTS.length; i++) {
     var s = SUBJECTS[i];
     var items = [];
-    for (var j = 0; j < s.items.length; j++) { items.push(s.items[j]); }
+    for (var j = 0; j < s.items.length; j++) { items.push(applyEdit(s.items[j])); }
     for (var k = 0; k < custom.length; k++) {
       if (custom[k].subj === s.name) {
         items.push({ id: custom[k].id, t: custom[k].t, plan: custom[k].plan, est: custom[k].est || 0, due: '', cat: custom[k].cat || '学校作业' });
@@ -584,6 +640,7 @@ function buildTimeView(subs) {
     if (x.it.due) h += '<span class="due">' + esc(x.it.due) + '</span>';
     if (x.waiting) h += '<span class="waitTag">待家长确认</span>';
     if (planTxt.length) h += '<span class="plan">' + planTxt.join('　·　') + '</span>';
+    if (!x.waiting) h += '<button class="editBtn" onclick="editItem(\'' + x.it.id + '\')">✎ 修改</button>';
     h += '</div>';
     if (x.waiting) {
       h += '<button class="confirmBtn" onclick="confirmDone(\'' + x.it.id + '\')">☐ 家长确认</button>';
@@ -608,6 +665,49 @@ function renderRole() {
 
 function undoDone(id) { delete done[id]; save(); render(); }
 
+var editingId = null;
+function findItemObj(id) {
+  var subs = allSubjects();
+  for (var i = 0; i < subs.length; i++) {
+    for (var j = 0; j < subs[i].items.length; j++) {
+      if (subs[i].items[j].id === id) return subs[i].items[j];
+    }
+  }
+  return null;
+}
+function editItem(id) {
+  var it = findItemObj(id);
+  if (!it) return;
+  editingId = id;
+  document.getElementById('eText').value = it.t || '';
+  document.getElementById('ePlan').value = it.plan || '';
+  document.getElementById('eEst').value = it.est || 30;
+  document.getElementById('eCat').value = normCat(it.cat);
+  document.getElementById('editMask').className = 'on';
+}
+function closeEdit() {
+  editingId = null;
+  document.getElementById('editMask').className = '';
+}
+function saveEdit() {
+  if (!editingId) return;
+  var t = document.getElementById('eText').value.replace(/^\s+|\s+$/g, '');
+  if (!t) { alert('作业内容不能为空'); return; }
+  var plan = document.getElementById('ePlan').value || '';
+  var est = Number(document.getElementById('eEst').value) || 0;
+  var cat = document.getElementById('eCat').value;
+  var c = null;
+  for (var i = 0; i < custom.length; i++) { if (custom[i].id === editingId) c = custom[i]; }
+  if (c) {
+    c.t = t; c.plan = plan; c.est = est; c.cat = cat;
+  } else {
+    edits[editingId] = { t: t, plan: plan, est: est, cat: cat };
+  }
+  save();
+  closeEdit();
+  render();
+}
+
 function packCode() {
   var d = {};
   for (var id in done) {
@@ -616,7 +716,7 @@ function packCode() {
     if (!r || typeof r !== 'object') continue;
     d[id] = [r.at || '', r.confirmed === false ? 0 : 1, r.confirmAt || ''];
   }
-  var json = JSON.stringify({ v: 1, d: d, c: custom });
+  var json = JSON.stringify({ v: 1, d: d, c: custom, e: edits });
   try { return 'HW1:' + btoa(unescape(encodeURIComponent(json))); } catch(e) { return ''; }
 }
 function unpackCode(code) {
@@ -663,6 +763,7 @@ function importSync() {
   if (!obj || !obj.d) { alert('同步码格式不对，请确认整串都粘贴完整'); return; }
   if (!confirm('应用后会覆盖本机当前的勾选记录，确定吗？')) return;
   custom = obj.c || [];
+  edits = obj.e || {};
   var newDone = {};
   for (var id in obj.d) {
     if (!Object.prototype.hasOwnProperty.call(obj.d, id)) continue;
@@ -746,6 +847,7 @@ function render() {
         if (it.plan) ptext.push('计划：' + fmt(it.plan));
         if (it.est) ptext.push('预计 ' + it.est + ' 分钟');
         if (ptext.length) h += '<span class="plan">' + ptext.join('　·　') + '</span>';
+        h += '<button class="editBtn" onclick="editItem(\'' + it.id + '\')">✎ 修改</button>';
         h += '</div>';
         h += '<button class="timerBtn" onclick="startFocus(\'' + it.id + '\')">⏱ 25′</button>';
         h += '</div>';
